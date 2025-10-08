@@ -1,0 +1,13 @@
+{
+  "name": "Task PMS – Local",
+  "values": [
+    { "key": "baseUrl",     "value": "http://localhost:4000", "enabled": true },
+    { "key": "accessToken", "value": "",                     "enabled": true },
+    { "key": "PROJECT_ID",  "value": "",                     "enabled": true },
+    { "key": "SPRINT_ID",   "value": "",                     "enabled": true },
+    { "key": "TASK_ID",     "value": "",                     "enabled": true },
+    { "key": "MANAGER_ID",  "value": "",                     "enabled": true },
+    { "key": "SCRUM_ID",    "value": "",                     "enabled": true },
+    { "key": "EMP_ID",      "value": "",                     "enabled": true }
+  ]
+}
