@@ -20,7 +20,7 @@ export default function SprintsTab({
 }) {
   const { user } = useAuth();
   const rolesLower = Array.isArray(user?.roles) ? user.roles.map((r: string) => String(r).toLowerCase()) : [];
-  const hideEditDelete = rolesLower.includes('employee') || rolesLower.includes('manager');
+  const hideEditDelete = rolesLower.includes('employee'); // Only hide for employees
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showEdit, setShowEdit] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -44,7 +44,8 @@ export default function SprintsTab({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleEditClick = (s: Sprint) => {
+  const handleEditClick = (e: React.MouseEvent, s: Sprint) => {
+    e.stopPropagation();
     setEditingId(s.id);
     setEditForm({
       name: s.name,
@@ -52,18 +53,32 @@ export default function SprintsTab({
       endDate: s.endDate,
     });
     setShowEdit(true);
+    setShowMenuId(null);
   };
 
-  const handleUpdate = async () => {
+  const handleUpdate = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     if (!editingId || !onUpdateSprint) return;
-    await onUpdateSprint(editingId, editForm);
-    setShowEdit(false);
+    try {
+      await onUpdateSprint(editingId, editForm);
+      setShowEdit(false);
+      setEditingId(null);
+    } catch (error) {
+      console.error('Failed to update sprint:', error);
+    }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     if (!editingId || !onDeleteSprint) return;
-    await onDeleteSprint(editingId);
-    setShowDelete(false);
+    try {
+      await onDeleteSprint(editingId);
+    } catch (error) {
+      console.error('Failed to delete sprint:', error);
+    } finally {
+      setShowDelete(false);
+      setEditingId(null);
+    }
   };
 
   const projectCompleted = projectStatus && String(projectStatus).toLowerCase() === 'completed';
@@ -85,8 +100,8 @@ export default function SprintsTab({
           <div className="w-full max-w-2xl">
             <div className="mx-auto bg-white border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row items-center gap-3">
               <div className="flex-1 text-left">
-                <div className="text-sm font-medium text-gray-900">Add a Scrum Master to create sprints</div>
-                <div className="text-xs text-gray-600">Only Scrum Masters or Admins can create sprints for this project.</div>
+                <div className="text-sm font-medium text-gray-900">No permission to create sprints</div>
+                <div className="text-xs text-gray-600">Only Admins, Scrum Masters, or Managers can create sprints for this project.</div>
               </div>
               <div className="flex-shrink-0">
                 <Link to="/admin/manageteam" className="text-blue-600 underline">Manage Team</Link>
@@ -108,7 +123,13 @@ export default function SprintsTab({
             <div
               key={s.id}
               className="border rounded-lg p-4 shadow-sm bg-white hover:shadow-md transition cursor-pointer"
-              onClick={() => onSprintClick(s)}
+              onClick={(e) => {
+                // Only navigate if the click is not on the menu or its children
+                const target = e.target as HTMLElement;
+                if (!target.closest('.sprint-menu')) {
+                  onSprintClick(s);
+                }
+              }}
             >
               <div className="flex justify-between items-start">
                 <div>
@@ -120,7 +141,7 @@ export default function SprintsTab({
 
                 {/* Menu: only render button/menu when allowed */}
                 {!hideEditDelete && (
-                  <div className="relative" ref={menuRef}>
+                  <div className="relative sprint-menu" ref={menuRef} onClick={(e) => e.stopPropagation()}>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -132,13 +153,12 @@ export default function SprintsTab({
                     </button>
 
                     {isOpen && (
-                      <div className="absolute right-0 mt-2 w-32 bg-white border rounded shadow-md z-20">
+                      <div className="absolute right-0 mt-2 w-32 bg-white border border-gray-200 rounded-md shadow-lg z-20 py-1" onClick={(e) => e.stopPropagation()}>
                         <button
                           className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setShowMenuId(null);
-                            handleEditClick(s);
+                            handleEditClick(e, s);
                           }}
                         >
                           Edit
@@ -212,7 +232,7 @@ export default function SprintsTab({
           Cancel
         </button>
         <button
-          onClick={handleUpdate}
+          onClick={(e) => handleUpdate(e)}
           className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700"
         >
           Save
@@ -240,7 +260,7 @@ export default function SprintsTab({
                 Cancel
               </button>
               <button
-                onClick={handleDelete}
+                onClick={(e) => handleDelete(e)}
                 className="px-3 py-1 bg-red-600 text-white rounded"
               >
                 Delete

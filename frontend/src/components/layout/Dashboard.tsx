@@ -14,6 +14,8 @@ const Dashboard = () => {
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
+  const [completingProjectId, setCompletingProjectId] = useState<string | null>(null);
+  const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(false);
@@ -105,17 +107,24 @@ const Dashboard = () => {
     }
   };
 
-  const handleDeleteProject = async (projectId: string) => {
-    setLoading(true);
+  const handleDeleteProject = async (id: string) => {
     try {
-      await api.delete(`/projects/${projectId}`);
-      setProjects(prev => prev.filter(p => p.id !== projectId));
+      await api.delete(`/projects/${id}`);
+      setProjects(projects.filter(p => p.id !== id));
       setShowDeleteConfirm(false);
-      setDeletingProjectId(null);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to delete project');
-    } finally {
-      setLoading(false);
+    } catch (error) {
+      console.error('Error deleting project:', error);
+    }
+  };
+
+  const handleCompleteProject = async () => {
+    if (!completingProjectId) return;
+    try {
+      await handleUpdateProject(completingProjectId, { status: 'completed' });
+      setShowCompleteConfirm(false);
+      setCompletingProjectId(null);
+    } catch (error) {
+      console.error('Error completing project:', error);
     }
   };
 
@@ -196,12 +205,13 @@ const Dashboard = () => {
                           {project.status !== 'completed' && (
                             <button
                               className="block w-full text-left px-4 py-2 text-sm text-green-700 hover:bg-green-100"
-                              onClick={async (e) => {
+                              onClick={(e) => {
                                 e.stopPropagation();
-                                await handleUpdateProject(project.id, { status: 'completed' });
+                                setCompletingProjectId(project.id);
+                                setShowCompleteConfirm(true);
                                 setShowMenuId(null);
                               }}
-                            >{'COMPLETE'}</button>
+                            >Complete</button>
                           )}
 
                           {/* Delete */}
@@ -291,6 +301,30 @@ const Dashboard = () => {
                 <button type="submit" className="px-3 py-1 bg-blue-600 text-white rounded">Save</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Complete confirm */}
+      {showCompleteConfirm && completingProjectId && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-4">
+            <div className="font-semibold mb-2">Complete Project</div>
+            <div className="mb-4">Are you sure you want to mark this project as completed?</div>
+            <div className="flex justify-end gap-2">
+              <button 
+                className="px-3 py-1 bg-gray-100 rounded" 
+                onClick={() => setShowCompleteConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button 
+                className="px-3 py-1 bg-green-600 text-white rounded" 
+                onClick={handleCompleteProject}
+              >
+                Complete
+              </button>
+            </div>
           </div>
         </div>
       )}

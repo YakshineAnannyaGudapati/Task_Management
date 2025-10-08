@@ -36,7 +36,7 @@ const ProjectScreen = () => {
 
   const { user } = useAuth();
   const rolesLower = Array.isArray(user?.roles) ? user.roles.map((r: string) => String(r).toLowerCase()) : [];
-  const canCreateSprint = rolesLower.includes('admin') || rolesLower.includes('scrum_master');
+  const canCreateSprint = rolesLower.includes('admin') || rolesLower.includes('scrum_master') || rolesLower.includes('manager');
 
   // Fetch project by name
   useEffect(() => {

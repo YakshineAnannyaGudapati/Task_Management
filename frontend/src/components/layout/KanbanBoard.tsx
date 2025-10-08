@@ -103,6 +103,7 @@ function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dr
   const menuRef = useRef<HTMLDivElement>(null);
   const [showEditTask, setShowEditTask] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -122,7 +123,14 @@ function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dr
     } catch (e) {
       console.error('Failed to delete task', e);
       toast('Failed to delete task.');
+    } finally {
+      setShowDeleteConfirm(false);
     }
+  }
+
+  function handleConfirmDelete() {
+    setShowDeleteConfirm(true);
+    setShowMenu(false);
   }
 
   const { user } = useAuth();
@@ -207,10 +215,9 @@ function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dr
                       </button>
                       <button
                         className="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-100"
-                        onClick={async (e) => {
+                        onClick={(e) => {
                           e.stopPropagation();
-                          setShowMenu(false);
-                          await handleDeleteTask();
+                          handleConfirmDelete();
                         }}
                       >
                         Delete
@@ -224,30 +231,73 @@ function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dr
         </div>
       </div>
 
-      {/* Confirm Complete Modal */}
-      {showConfirm && (
-        <div className="fixed inset-0 z-100 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/30" onClick={() => setShowConfirm(false)} />
-          <div className="bg-white rounded shadow p-4 z-60 w-full max-w-sm border border-gray-200">
-            <div className="font-semibold mb-2">Mark task as complete?</div>
-            <div className="text-sm text-gray-600 mb-4">This will move the task to Done. This action cannot be undone.</div>
+      {/* Delete confirm */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-4">
+            <div className="font-semibold mb-2">Delete Task</div>
+            <div className="mb-4">Are you sure you want to delete this task? This action cannot be undone.</div>
             <div className="flex justify-end gap-2">
-              <button className="px-3 py-1 bg-gray-100 rounded" onClick={(e) => { e.stopPropagation(); setShowConfirm(false); }}>Cancel</button>
-              <button className="px-3 py-1 bg-green-600 text-white rounded" onClick={async (e) => {
-                e.stopPropagation();
-                try {
-                  console.log('[DEBUG] Confirm complete clicked for task', task.id, { onTaskComplete: !!onTaskComplete, tasksCount: tasks?.length });
-                  if (onTaskComplete) {
-                    await onTaskComplete(task.id);
-                    console.log('[DEBUG] onTaskComplete resolved for', task.id);
-                    if (onTasksChange && tasks) {
-                      const updated = tasks.map((t) => t.id === task.id ? { ...t, status: 'done', completedAt: new Date().toISOString() } : t);
-                      console.log('[DEBUG] Kanban will call onTasksChange with updated tasks for', task.id, updated.map((x:any)=>({id:x.id,status:x.status})));
-                      onTasksChange(updated);
-                    }
-                    toast('Task marked as completed.');
-                  } else {
-                    await api.put(`/tasks/${task.id}`, { status: 'done', completed_at: new Date().toISOString() });
+              <button 
+                className="px-3 py-1 bg-gray-100 rounded" 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowDeleteConfirm(false);
+                }}
+              >
+                Cancel
+              </button>
+              <button 
+                className="px-3 py-1 bg-red-600 text-white rounded"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  await handleDeleteTask();
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Complete confirm */}
+      {showConfirm && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-4">
+            <div className="font-semibold mb-2">Complete Task</div>
+            <div className="mb-4">Are you sure you want to mark this task as completed?</div>
+            <div className="flex justify-end gap-2">
+              <button 
+                className="px-3 py-1 bg-gray-100 rounded" 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowConfirm(false);
+                }}
+              >
+                Cancel
+              </button>
+              <button 
+                className="px-3 py-1 bg-green-600 text-white rounded"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  try {
+                    if (onTaskComplete) {
+                      await onTaskComplete(task.id);
+                      if (onTasksChange && tasks) {
+                        const updated = tasks.map((t) => 
+                          t.id === task.id 
+                            ? { ...t, status: 'done', completedAt: new Date().toISOString() } 
+                            : t
+                        );
+                        onTasksChange(updated);
+                      }
+                      toast('Task marked as completed.');
+                    } else {
+                      await api.put(`/tasks/${task.id}`, { 
+                        status: 'done', 
+                        completed_at: new Date().toISOString() 
+                      });
                     if (onTasksChange && tasks) {
                       const updated = tasks.map((t) => t.id === task.id ? { ...t, status: 'done', completedAt: new Date().toISOString() } : t);
                       onTasksChange(updated);

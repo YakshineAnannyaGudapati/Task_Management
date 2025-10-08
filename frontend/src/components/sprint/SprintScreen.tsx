@@ -40,9 +40,10 @@ const SprintScreen = () => {
     first_name: string;
     last_name: string;
     email: string;
-    avatar?: string;
-  roles?: string[];
-  role?: string;
+    profile_image?: string;
+    avatar?: string; // Keeping for backward compatibility
+    roles?: string[];
+    role?: string;
   }>>([]);
 
   // Normalize user name fields coming from different APIs
@@ -91,21 +92,22 @@ const SprintScreen = () => {
   // Note: roles are displayed where needed using getUserNames/getInitials
 
   // Resolve avatar/profile_image values to full URLs served by backend
-const getAvatarUrl = (a?: string) => {
-  if (!a) return '';
-  if (/^https?:\/\//i.test(a)) return a;
-
-  const base = (api as any)?.defaults?.baseURL || '';
-  const cleaned = a.replace(/^\/?(public\/)?images\/profiles\/?/, '');
-  const finalUrl = `${base}/images/profiles/${cleaned}`;
-
-  console.log('Avatar Debug →', {
-    original: a,
-    cleaned,
-    finalUrl
-  });
-
-  return finalUrl;
+  const getAvatarUrl = (profileImage?: string) => {
+    if (!profileImage) return '';
+    
+    // If it's already a full URL, return it as is
+    if (/^https?:\/\//i.test(profileImage)) {
+      return profileImage;
+    }
+    
+    // Clean the path
+    const cleanPath = profileImage.startsWith('/') ? profileImage.substring(1) : profileImage;
+    
+    // Get the base URL from the API instance or fall back to current origin
+    const baseUrl = (api as any)?.defaults?.baseURL || window.location.origin;
+    
+    // Construct the full URL
+    return `${baseUrl}/${cleanPath}`;
 };
 
   useEffect(() => {
@@ -156,17 +158,24 @@ let team = (teamRes.data.data || [])
     const u = m.user || {};
     const names = getUserNames(u);
     const id = u.id || m.user_id || u.email || null; // fallback if id missing
+    
+    // Extract roles from the user object or the team member mapping
+    const roles = Array.isArray(u.roles) ? u.roles : 
+                 (m.role ? [m.role] : 
+                 (u.role ? [u.role] : []));
+    
     return {
       id,
       first_name: names.first,
       last_name: names.last,
       email: u.email,
-      avatar: u.profile_image || u.profileImage || u.avatar || '',
-      roles: u.roles || undefined,
-      role: u.role || (u.roles && u.roles[0]) || undefined,
+      profile_image: u.profile_image || '',
+      avatar: u.profile_image || '', // Keeping for backward compatibility
+      roles: roles,
+      role: roles[0] || undefined,
     };
   })
-  .filter((x: any) => x && x.id && x.email); // keep only valid users
+  .filter((x: any) => x && x.id); // keep only valid users (removed email requirement)
 
 // ✅ Deduplicate by id or email
 const seen = new Map<string, any>();
@@ -196,7 +205,12 @@ setUsers(team);
                 priority: task.priority,
                 assigneeId: task.assignee_id,
                 // include avatar/profile image from team payload so KanbanBoard can resolve it
-                assignee: assignee ? { id: assignee.id, name: `${assignee.first_name || ''} ${assignee.last_name || ''}`, avatar: assignee.avatar || '' } : null,
+                assignee: assignee ? { 
+                  id: assignee.id, 
+                  name: `${assignee.first_name || ''} ${assignee.last_name || ''}`, 
+                  profile_image: assignee.profile_image || assignee.avatar || '',
+                  avatar: assignee.profile_image || assignee.avatar || '' // Keeping for backward compatibility
+                } : null,
                 dueDate: task.due_date,
                 completedAt: task.completed_at,
                 createdAt: task.created_at,
@@ -211,7 +225,17 @@ setUsers(team);
             if ((!team || team.length === 0) && rawTasks.length > 0) {
               const assigneeIds = Array.from(new Set(rawTasks.map((t: any) => t.assignee_id).filter(Boolean))) as string[];
               // try to build minimal user entries from task data without calling /users/:id
-              const guessed: any[] = assigneeIds.map((id) => ({ id, first_name: '', firstName: '', last_name: '', lastName: '', email: '', avatar: '', roles: undefined }));
+              const guessed: any[] = assigneeIds.map((id) => ({ 
+                id, 
+                first_name: '', 
+                firstName: '', 
+                last_name: '', 
+                lastName: '', 
+                email: '', 
+                profile_image: '',
+                avatar: '', // Keeping for backward compatibility
+                roles: undefined 
+              }));
               if (guessed.length && mounted) setUsers(guessed);
             }
           }
@@ -227,6 +251,17 @@ setUsers(team);
 
     return () => { mounted = false; };
   }, [projectName, sprintName]);
+
+  useEffect(() => {
+    if (users.length > 0) {
+      console.log('Users data:', JSON.stringify(users.map(u => ({
+        id: u.id,
+        name: `${u.first_name} ${u.last_name}`,
+        profile_image: u.profile_image,
+        hasProfileImage: !!u.profile_image
+      })), null, 2));
+    }
+  }, [users]);
 
   useEffect(() => {
     if (users.length > 0) {
@@ -468,8 +503,8 @@ setUsers(team);
                       <>
                         {visible.map((u) => (
                           <div key={u.id} onClick={(e) => { e.stopPropagation(); setPopupUser(u); setShowUserPopup(true); }} className="cursor-pointer w-7 h-7 rounded-full border-2 border-white overflow-hidden bg-white flex items-center justify-center text-xs text-gray-700" title={`${getUserNames(u).first} ${getUserNames(u).last}`}>
-                            {u.avatar ? (
-                              <img src={getAvatarUrl(u.avatar)} alt={`${u.first_name} ${u.last_name}`} className="w-full h-full object-cover" />
+                            {u.profile_image || u.avatar ? (
+                              <img src={getAvatarUrl(u.profile_image || u.avatar)} alt={`${u.first_name} ${u.last_name}`} className="w-full h-full object-cover" />
                             ) : (
                               <span className="text-[10px] font-medium bg-blue-500 text-white rounded-full w-6 h-6 flex items-center justify-center">{getInitials(u)}</span>
                             )}
@@ -501,7 +536,57 @@ setUsers(team);
                       <div className="p-2 mb-2 border rounded bg-gray-50">
                         <div className="flex items-center gap-3">
                           <div className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center text-lg text-gray-700">
-                            {popupUser.avatar ? <img src={getAvatarUrl(popupUser.avatar)} alt={`${popupUser.first_name} ${popupUser.last_name}`} className="w-full h-full object-cover" /> : <span>{getInitials(popupUser)}</span>}
+                            {popupUser.profile_image || popupUser.avatar ? (
+                              <img 
+                                src={getAvatarUrl(popupUser.profile_image || popupUser.avatar)} 
+                                alt={`${popupUser.first_name} ${popupUser.last_name}`} 
+                                className="w-full h-full object-cover" 
+                                onError={(e) => {
+                                  const target = e.target as HTMLImageElement;
+                                  target.style.display = 'none';
+                                  const fallback = target.nextElementSibling as HTMLElement;
+                                  if (fallback) fallback.classList.remove('hidden');
+                                }}
+                              />
+                            ) : null}
+                            <span className={popupUser.profile_image || popupUser.avatar ? 'hidden' : ''}>
+                              {getInitials(popupUser)}
+                            </span>
+                          </div>
+                          <div>
+                <div className="font-medium">{popupUser.first_name} {popupUser.last_name} {popupUser.id === user?.id && <span className="text-xs text-gray-500">(You)</span>}</div>
+                  <div className="text-xs text-gray-600">{popupUser.email}</div>
+                          </div>
+            {/* Members popup modal (shows full list) */}
+            {showUserPopup && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center">
+                <div className="absolute inset-0 bg-black/30" onClick={() => { setShowUserPopup(false); setPopupUser(null); }} />
+                <div className="relative bg-white rounded shadow-lg p-4 w-full max-w-md z-60 border border-gray-200">
+                    <div className="flex items-center justify-between mb-3">
+                    <div className="font-semibold">Team Members</div>
+                    <button onClick={() => { setShowUserPopup(false); setPopupUser(null); }} className="p-1 rounded hover:bg-gray-100">Close</button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 max-h-[60vh] overflow-y-auto">
+                    {popupUser && (
+                      <div className="p-2 mb-2 border rounded bg-gray-50">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center text-lg text-gray-700">
+                            {popupUser.profile_image || popupUser.avatar ? (
+                              <img 
+                                src={getAvatarUrl(popupUser.profile_image || popupUser.avatar)} 
+                                alt={`${popupUser.first_name} ${popupUser.last_name}`} 
+                                className="w-full h-full object-cover" 
+                                onError={(e) => {
+                                  const target = e.target as HTMLImageElement;
+                                  target.style.display = 'none';
+                                  const fallback = target.nextElementSibling as HTMLElement;
+                                  if (fallback) fallback.classList.remove('hidden');
+                                }}
+                              />
+                            ) : null}
+                            <span className={popupUser.profile_image || popupUser.avatar ? 'hidden' : ''}>
+                              {getInitials(popupUser)}
+                            </span>
                           </div>
                           <div>
                 <div className="font-medium">{popupUser.first_name} {popupUser.last_name} {popupUser.id === user?.id && <span className="text-xs text-gray-500">(You)</span>}</div>
@@ -514,7 +599,57 @@ setUsers(team);
                       <div key={u.id} className="p-2 mb-2 border rounded bg-white">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center text-lg text-gray-700">
-                            {u.avatar ? <img src={getAvatarUrl(u.avatar)} alt={`${u.first_name} ${u.last_name}`} className="w-full h-full object-cover" /> : <span>{getInitials(u)}</span>}
+                            {u.profile_image || u.avatar ? (
+                              <img 
+                                src={getAvatarUrl(u.profile_image || u.avatar)} 
+                                alt={`${u.first_name} ${u.last_name}`} 
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  const target = e.target as HTMLImageElement;
+                                  target.style.display = 'none';
+                                  const fallback = target.nextElementSibling as HTMLElement;
+                                  if (fallback) fallback.classList.remove('hidden');
+                                }}
+                              />
+                            ) : null}
+                            <span className={u.profile_image || u.avatar ? 'hidden' : ''}>
+                              {getInitials(u)}
+                            </span>
+                          </div>
+                          <div>
+                            <div className="font-medium">{u.first_name} {u.last_name} {u.id === user?.id && <span className="text-xs text-gray-500">(You)</span>}</div>
+                            <div className="text-xs text-gray-600">{u.email}</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+                        </div>
+                      </div>
+                    )}
+                    {users.filter(u => { const roles = Array.isArray(u.roles) ? u.roles.map((r: string) => r.toLowerCase()) : []; return !roles.includes('admin') && u.id !== popupUser?.id; }).map((u) => (
+                      <div key={u.id} className="p-2 mb-2 border rounded bg-white">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center text-lg text-gray-700">
+                            {u.profile_image || u.avatar ? (
+                              <img 
+                                src={getAvatarUrl(u.profile_image || u.avatar)} 
+                                alt={`${u.first_name} ${u.last_name}`} 
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  const target = e.target as HTMLImageElement;
+                                  target.style.display = 'none';
+                                  const fallback = target.nextElementSibling as HTMLElement;
+                                  if (fallback) fallback.classList.remove('hidden');
+                                }}
+                              />
+                            ) : null}
+                            <span className={u.profile_image || u.avatar ? 'hidden' : ''}>
+                              {getInitials(u)}
+                            </span>
                           </div>
                           <div>
                             <div className="font-medium">{u.first_name} {u.last_name} {u.id === user?.id && <span className="text-xs text-gray-500">(You)</span>}</div>
@@ -546,17 +681,30 @@ setUsers(team);
 
             {/* Complete Sprint Confirmation Modal */}
             {showCompleteSprintModal && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center">
-                <div className="absolute inset-0 bg-black/30" onClick={() => setShowCompleteSprintModal(false)} />
-                <div className="bg-white rounded shadow p-4 z-60 w-full max-w-sm border border-gray-200">
-                  <div className="font-semibold mb-2">Complete sprint?</div>
-                  <div className="text-sm text-gray-600 mb-4">This will move all tasks to Done. Are you sure?</div>
+              <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                <div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-4">
+                  <div className="font-semibold mb-2">Complete Sprint</div>
+                  <div className="mb-4">Are you sure you want to mark this sprint as completed? All open tasks will be marked as done.</div>
                   <div className="flex justify-end gap-2">
-                    <button className="px-3 py-1 bg-gray-100 rounded" onClick={() => setShowCompleteSprintModal(false)}>Cancel</button>
-                    <button className="px-3 py-1 bg-green-600 text-white rounded" onClick={async () => {
-                      setShowCompleteSprintModal(false);
-                      await handleCompleteSprint();
-                    }}>Confirm</button>
+                    <button 
+                      className="px-3 py-1 bg-gray-100 rounded"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowCompleteSprintModal(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      className="px-3 py-1 bg-green-600 text-white rounded"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        setShowCompleteSprintModal(false);
+                        await handleCompleteSprint();
+                      }}
+                    >
+                      Complete
+                    </button>
                   </div>
                 </div>
               </div>

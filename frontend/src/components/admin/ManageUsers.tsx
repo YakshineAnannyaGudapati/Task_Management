@@ -85,11 +85,22 @@ export default function ManageUsers() {
 
   const deleteUser = async (userId: string | null) => {
     if (!userId) return;
+    
+    // Prevent deleting admin users
+    const userToDelete = users.find(u => u.id === userId);
+    if (userToDelete?.roles?.includes('admin')) {
+      toast('Cannot delete admin users', { type: 'error' });
+      setDeletingUserId(null);
+      return;
+    }
+
     try {
       await api.delete(`/users/${userId}`);
+      toast('User deleted successfully', { type: 'success' });
       fetchUsers();
-    } catch {
-      console.error('Failed to delete user');
+    } catch (err) {
+      console.error('Failed to delete user', err);
+      toast('Failed to delete user', { type: 'error' });
     } finally {
       setDeletingUserId(null);
     }
@@ -195,8 +206,18 @@ export default function ManageUsers() {
                               <Button variant="ghost" size="icon">⋮</Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              {u.status !== 'active' && <DropdownMenuItem onClick={() => resendInvite(u.id)}>Resend Invite</DropdownMenuItem>}
-                              <DropdownMenuItem onClick={() => setDeletingUserId(u.id)} className="text-red-600">Delete</DropdownMenuItem>
+                              {u.status !== 'active' && (
+                                <DropdownMenuItem onClick={() => resendInvite(u.id)}>
+                                  Resend Invite
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem 
+                                onClick={() => u.roles?.includes('admin') ? null : setDeletingUserId(u.id)} 
+                                className={u.roles?.includes('admin') ? 'text-gray-400 cursor-not-allowed' : 'text-red-600'}
+                                disabled={u.roles?.includes('admin')}
+                              >
+                                {u.roles?.includes('admin') ? 'Cannot delete admin' : 'Delete'}
+                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </td>

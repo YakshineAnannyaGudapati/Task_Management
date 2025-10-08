@@ -163,9 +163,10 @@ async function getTeam(projectId) {
     status: m.status,
     user: {
       id: m.User.id,
-      firstName: m.User.firstName,
-      lastName: m.User.lastName,
+      first_name: m.User.first_name,
+      last_name: m.User.last_name,
       email: m.User.email,
+      profile_image: m.User.profile_image || null,
       roles: m.User.Roles ? m.User.Roles.map((r) => r.name) : [],
     },
   }));

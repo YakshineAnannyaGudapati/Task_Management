@@ -12,7 +12,6 @@ const TopNavBar = () => {
   const { signOut } = useAuth();
   const navigate = useNavigate();
 
-  // Only show settings to admin or manager users
   const rolesLower = Array.isArray(user?.roles)
     ? user.roles.map((r: string) => String(r).toLowerCase())
     : [];
@@ -73,7 +72,7 @@ const TopNavBar = () => {
   const profileImageUrl = getProfileImageUrl(user?.profileImage);
 
   return (
-    <nav className="w-full bg-white shadow flex items-center justify-between px-4 md:px-6 py-2.5 text-black">
+    <nav className="w-full bg-white shadow flex items-center justify-between px-4 md:px-6 py-2.5 text-black relative overflow-visible">
       <div className="flex items-center">
         <img
           src={logoUrl}
@@ -92,13 +91,13 @@ const TopNavBar = () => {
               className="p-2 rounded-full hover:bg-gray-100"
               onClick={() => {
                 setShowSettingsMenu((v) => !v);
-                setShowProfileMenu(false); // close profile if open
+                setShowProfileMenu(false);
               }}
             >
               <Settings className="w-5 h-5" />
             </button>
             {showSettingsMenu && (
-              <div className="absolute right-12 mt-2 w-48 bg-white rounded-md shadow-lg py-1 border border-gray-200 z-50 topnav-menu">
+              <div className="absolute right-12 mt-2 w-48 bg-white rounded-md shadow-lg py-1 border border-gray-200 z-[9999] topnav-menu">
                 {isAdmin && (
                   <button
                     className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
@@ -139,10 +138,6 @@ const TopNavBar = () => {
                 setShowSettingsMenu(false);
               }}
               onError={(e) => {
-                console.error(
-                  'Failed to load profile image:',
-                  user.profileImage
-                );
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = '/src/assets/avatar1.jpg';
               }}
@@ -168,7 +163,7 @@ const TopNavBar = () => {
           )}
 
           {showProfileMenu && (
-            <div className="absolute right-0 mt-3 w-48 bg-white rounded-md shadow-lg py-1 border border-gray-200 z-60 topnav-menu">
+            <div className="absolute right-0 mt-3 w-48 bg-white rounded-md shadow-lg py-1 border border-gray-200 z-[9999] topnav-menu">
               <div className="px-4 py-3 border-b border-gray-200">
                 <p className="text-sm font-semibold text-gray-900">
                   {user?.firstName} {user?.lastName}

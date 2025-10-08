@@ -110,14 +110,30 @@ async function createUser(payload, actorId) {
 async function updateUser(id, payload, actorId) {
   const { first_name, last_name, email, password, roles, profile_image } = payload;
   return await sequelize.transaction(async (t) => {
-    const user = await User.findOne({ where: { id, deleted: false }, transaction: t });
+    const user = await User.findOne({ 
+      where: { id, deleted: false },
+      include: [{ model: Role, through: { attributes: [] } }],
+      transaction: t 
+    });
+    
     if (!user) throw new ApiError(404, 'User not found');
+
+    // Check if user is admin and prevent role changes
+    const isAdmin = user.Roles?.some(role => role.name === 'admin');
+    if (isAdmin && Array.isArray(roles) && !roles.includes('admin')) {
+      throw new ApiError(403, 'Cannot remove admin role from admin users');
+    }
 
     const updates = { first_name, last_name, email, profile_image, updated_by: actorId, updated_at: new Date() };
     if (password) updates.password = await bcrypt.hash(password, 10);
     await user.update(updates, { transaction: t });
 
     if (Array.isArray(roles)) {
+      // Don't allow removing all roles from a user
+      if (roles.length === 0) {
+        throw new ApiError(400, 'User must have at least one role');
+      }
+      
       await UserRole.destroy({ where: { user_id: id }, force: true, transaction: t });
       if (roles.length) {
         const roleRows = await Role.findAll({ where: { name: { [Op.in]: roles } }, transaction: t });
@@ -141,9 +157,25 @@ async function updateUser(id, payload, actorId) {
 
 // ===== DELETE USER =====
 async function deleteUser(id, actorId) {
-  const user = await User.findOne({ where: { id, deleted: false } });
+  const user = await User.findOne({ 
+    where: { id, deleted: false },
+    include: [{ model: Role, through: { attributes: [] } }]
+  });
+  
   if (!user) throw new ApiError(404, 'User not found');
-  await user.update({ deleted: true, deleted_by: actorId, updated_by: actorId, updated_at: new Date() });
+  
+  // Check if user has admin role
+  const isAdmin = user.Roles?.some(role => role.name === 'admin');
+  if (isAdmin) {
+    throw new ApiError(403, 'Cannot delete admin users');
+  }
+  
+  await user.update({ 
+    deleted: true, 
+    deleted_by: actorId, 
+    updated_by: actorId, 
+    updated_at: new Date() 
+  });
 }
 
 // ===== SEARCH USERS =====
