@@ -85,8 +85,21 @@ export default function TeamMembersTab({ teamMembers, canManageTeam, onAddMember
             <div className="font-semibold mb-2">Remove team member?</div>
             <div className="text-sm text-gray-600 mb-4">This will remove the member from the project. Continue?</div>
             <div className="flex justify-end gap-2">
-              <button className="px-3 py-1 bg-gray-100 rounded" onClick={() => setConfirmRemoveId(null)}>Cancel</button>
-              <button className="px-3 py-1 bg-red-600 text-white rounded" onClick={() => { onRemoveMember(confirmRemoveId); setConfirmRemoveId(null); }}>Remove</button>
+              <button 
+                className="px-3 py-1 bg-gray-100 rounded hover:bg-gray-200 text-gray-700"
+                onClick={() => setConfirmRemoveId(null)}
+              >
+                Cancel
+              </button>
+              <button 
+                className="px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700" 
+                onClick={() => { 
+                  onRemoveMember(confirmRemoveId); 
+                  setConfirmRemoveId(null); 
+                }}
+              >
+                Remove
+              </button>
             </div>
           </div>
         </div>

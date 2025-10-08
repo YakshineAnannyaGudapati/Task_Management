@@ -87,7 +87,7 @@ function normalizeUser(u: any) {
 
 
 
-function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dragHappened, disableMenu, onTaskComplete }: {
+interface SortableTaskProps {
   task: any;
   tasks?: any[];
   users?: any[];
@@ -97,8 +97,18 @@ function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dr
   dragHappened: React.MutableRefObject<boolean>;
   disableMenu?: boolean;
   onTaskComplete?: (id: string) => Promise<void>;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id });
+  readOnly?: boolean;
+}
+
+function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dragHappened, disableMenu, onTaskComplete, readOnly = false }: SortableTaskProps) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ 
+    id: task.id,
+    disabled: readOnly // Disable sorting in read-only mode
+  });
+  
+  const { user } = useAuth();
+  const isEmployee = !!user?.roles?.includes('employee');
+  const canModify = !readOnly && (!isEmployee || (task.assigneeId && String(user?.id) === String(task.assigneeId)));
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [showEditTask, setShowEditTask] = useState(false);
@@ -133,19 +143,16 @@ function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dr
     setShowMenu(false);
   }
 
-  const { user } = useAuth();
-  const isEmployee = !!user?.roles?.includes('employee');
-  const canModify = !isEmployee || (task.assigneeId && String(user?.id) === String(task.assigneeId));
 
-  const style = { transform: CSS.Transform.toString(transform), transition, touchAction: 'none' };
+  const style = { transform: CSS.Transform.toString(transform), transition, touchAction: readOnly ? 'auto' : 'none' };
 
   return (
     <div
       ref={setNodeRef}
       {...attributes}
-      {...listeners}
+      {...(readOnly ? {} : listeners)}
       style={style}
-      className="bg-white border border-gray-200 rounded-lg p-3 md:p-4 shadow-sm flex items-start cursor-move hover:shadow-md transition-shadow relative"
+className={`bg-white border border-gray-200 rounded-lg p-3 md:p-4 shadow-sm flex items-start hover:shadow-md transition-shadow relative ${readOnly ? 'cursor-default' : 'cursor-move'}`}
       onClick={(e) => {
         e.stopPropagation();
         if (!dragHappened.current) onClick?.(task);
@@ -174,20 +181,22 @@ function SortableTask({ task, tasks, users, onClick, onDrawer, onTasksChange, dr
           {/* Task menu (hidden for employees) */}
           {!isEmployee && !disableMenu ? (
             <div className="relative group ml-2" ref={menuRef}>
-              <button
-                className="p-1 rounded-full hover:bg-gray-100"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowMenu((v) => !v);
-                }}
-              >
-                <span className="sr-only">Open menu</span>
-                <svg width="20" height="20" fill="none" viewBox="0 0 24 24">
-                  <circle cx="5" cy="12" r="2" fill="currentColor" />
-                  <circle cx="12" cy="12" r="2" fill="currentColor" />
-                  <circle cx="19" cy="12" r="2" fill="currentColor" />
-                </svg>
-              </button>
+              {canModify && !disableMenu && (
+                <button
+                  className="p-1 rounded-full hover:bg-gray-100"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowMenu((v) => !v);
+                  }}
+                >
+                  <span className="sr-only">Open menu</span>
+                  <svg width="20" height="20" fill="none" viewBox="0 0 24 24">
+                    <circle cx="5" cy="12" r="2" fill="currentColor" />
+                    <circle cx="12" cy="12" r="2" fill="currentColor" />
+                    <circle cx="19" cy="12" r="2" fill="currentColor" />
+                  </svg>
+                </button>
+              )}
 
               {showMenu && task.status !== 'done' && task.status !== 'completed' && (
                 <div className="absolute right-0 mt-2 w-40 bg-white rounded-md shadow-lg py-1 border border-gray-200 z-50">
@@ -417,7 +426,29 @@ function DroppableColumn({ id, children }: { id: string; children: React.ReactNo
   );
 }
 
-export default function KanbanBoard({ showHeader = true, searchQuery = "", tasks: tasksProp = [], users: usersProp = [], onTaskClick, onTasksChange ,onOpenDrawer, disableTaskMenus = false }: any) {
+interface KanbanBoardProps {
+  showHeader?: boolean;
+  searchQuery?: string;
+  tasks?: any[];
+  users?: any[];
+  onTaskClick?: (task: any) => void;
+  onTasksChange?: (tasks: any[]) => void;
+  onOpenDrawer?: () => void;
+  disableTaskMenus?: boolean;
+  readOnly?: boolean; // New prop to disable drag and drop
+}
+
+export default function KanbanBoard({ 
+  showHeader = true, 
+  searchQuery = "", 
+  tasks: tasksProp = [], 
+  users: usersProp = [], 
+  onTaskClick, 
+  onTasksChange,
+  onOpenDrawer, 
+  disableTaskMenus = false,
+  readOnly = false // Default to false for backward compatibility
+}: KanbanBoardProps) {
   const [users, setUsers] = useState<any[]>(usersProp);
   const dragHappened = useRef(false);
 
@@ -484,9 +515,20 @@ setUsers(deduped);
     };
   }, [tasksProp, usersProp]);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }));
+  // Disable sensors in read-only mode
+  const sensors = useSensors(
+    useSensor(PointerSensor, { 
+      activationConstraint: { distance: 5 },
+      enabled: !readOnly // Disable pointer sensor in read-only mode
+    }), 
+    useSensor(TouchSensor, { 
+      activationConstraint: { delay: 150, tolerance: 5 },
+      enabled: !readOnly // Disable touch sensor in read-only mode
+    })
+  );
 
   const handleDragStart = () => {
+    if (readOnly) return; // Don't allow drag if in read-only mode
     dragHappened.current = true;
   };
 
@@ -503,6 +545,8 @@ setUsers(deduped);
   }
 
   const handleDragEnd = async (event: DragEndEvent) => {
+    if (readOnly) return; // Don't process drag end in read-only mode
+    
     const { active, over } = event;
     if (!over) return;
 
@@ -609,20 +653,20 @@ setUsers(deduped);
                     {col.title} <span className="text-gray-500">{colTasks.length}/{visibleTasks.length}</span>
                   </h2>
                 </div>
-
                 <SortableContext items={colTasks.map((t: any) => t.id)} strategy={verticalListSortingStrategy}>
-                  <div className="flex flex-col gap-3 md:gap-4">
-          {colTasks.map((task: any) => (
+                  <div className="space-y-3">
+                    {colTasks.map((task: any) => (
                       <SortableTask
                         key={task.id}
                         task={task}
                         tasks={tasksProp}
                         users={users}
-            onClick={handleTaskClick}
-                        onDrawer={handleDrawer}
+                        onClick={onTaskClick}
+                        onDrawer={onOpenDrawer}
                         onTasksChange={onTasksChange}
-            disableMenu={disableTaskMenus}
+                        disableMenu={disableTaskMenus}
                         dragHappened={dragHappened}
+                        readOnly={readOnly}
                       />
                     ))}
                   </div>

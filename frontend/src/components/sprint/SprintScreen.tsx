@@ -737,7 +737,7 @@ setUsers(team);
             onTaskClick={(task: Task) => {
               setSelectedTask(task);
             }}
-            onOpenDrawer={()=>setIsTaskDrawerOpen(true)}
+            onOpenDrawer={() => setIsTaskDrawerOpen(true)}
             onTasksChange={(updated: Task[]) => {
               setTasks(updated);
               if (selectedTask) {
@@ -745,8 +745,8 @@ setUsers(team);
                 setSelectedTask(refreshed || null);
               }
             }}
-            onTaskComplete={handleMarkTaskDone}
             disableTaskMenus={!!sprint && (String(sprint.status).toLowerCase() === 'completed' || String(sprint.status).toLowerCase() === 'done')}
+            readOnly={!!sprint && (sprint.status?.toLowerCase() === 'completed' || sprint.status?.toLowerCase() === 'done')}
           />
         )}
       </div>
